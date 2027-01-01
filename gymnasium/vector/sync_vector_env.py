@@ -238,6 +238,10 @@ class SyncVectorEnv(VectorEnv[ObsType, ActType, np.ndarray], Generic[ObsType, Ac
                 raise ValueError(
                     f"`options['reset_mask']` must contain a boolean array with at least one True value, got reset_mask={reset_mask}"
                 )
+            if not np.all(reset_mask) and any(obs is None for obs in self._env_obs):
+                raise ValueError(
+                    "Cannot perform a partial reset before all sub-environments have been reset."
+                )
 
             self._terminations[reset_mask] = False
             self._truncations[reset_mask] = False

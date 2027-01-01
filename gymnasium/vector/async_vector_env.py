@@ -313,6 +313,7 @@ class AsyncVectorEnv(
                 child_pipe.close()
 
         self._state = AsyncState.DEFAULT
+        self._has_reset = False
         self._check_spaces()
 
     @property
@@ -399,6 +400,10 @@ class AsyncVectorEnv(
                 raise ValueError(
                     f"`options['reset_mask']` must contain a boolean array with at least one True value, got reset_mask={reset_mask}"
                 )
+            if not np.all(reset_mask) and not self._has_reset:
+                raise ValueError(
+                    "Cannot perform a partial reset before all sub-environments have been reset."
+                )
 
             for pipe, env_seed, env_reset in zip(
                 self.parent_pipes, seed, reset_mask, strict=True
@@ -451,6 +456,7 @@ class AsyncVectorEnv(
         self._raise_if_errors(successes)
         # All results are received, so the call is complete even if batching the infos raises an error
         self._state = AsyncState.DEFAULT
+        self._has_reset = True
 
         infos = {}
         results, info_data = zip(*results, strict=True)

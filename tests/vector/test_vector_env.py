@@ -13,6 +13,7 @@ from gymnasium.core import ActType, ObsType
 from gymnasium.spaces import Discrete
 from gymnasium.utils.env_checker import data_equivalence
 from gymnasium.vector import AsyncVectorEnv, SyncVectorEnv
+from gymnasium.vector.async_vector_env import AsyncState
 from gymnasium.vector.vector_env import AutoresetMode
 from tests.spaces.utils import TESTING_SPACES, TESTING_SPACES_IDS
 from tests.testing_env import GenericTestEnv
@@ -268,8 +269,13 @@ def test_partial_reset_failure(vectoriser):
     )
 
     # Test first reset using a mask
-    # with pytest.raises(ValueError):
-    #     envs.reset(options={"reset_mask": np.array([True, True, False])})
+    with pytest.raises(
+        ValueError,
+        match=re.escape(
+            "Cannot perform a partial reset before all sub-environments have been reset."
+        ),
+    ):
+        envs.reset(options={"reset_mask": np.array([True, True, False])})
 
     # Reset with all trues
     envs.reset(options={"reset_mask": np.array([True, True, True])})
@@ -441,3 +447,46 @@ def test_cartpole_vector_partial_reset_errors():
         envs.reset(options={"reset_mask": np.array([False, False, False])})
 
     envs.close()
+
+
+@pytest.mark.parametrize(
+    "vectoriser",
+    [
+        SyncVectorEnv,
+        AsyncVectorEnv,
+        partial(AsyncVectorEnv, shared_memory=False),
+    ],
+    ids=["Sync", "Async(shared_memory=True)", "Async(shared_memory=False)"],
+)
+def test_partial_reset_before_initial_reset(vectoriser):
+    """A partial reset_mask is rejected before all sub-environments have been reset."""
+    envs = vectoriser(
+        [lambda: gym.make("MountainCar-v0") for _ in range(3)],
+        autoreset_mode=AutoresetMode.DISABLED,
+    )
+    try:
+        with pytest.raises(
+            ValueError,
+            match=re.escape(
+                "Cannot perform a partial reset before all sub-environments have been reset."
+            ),
+        ):
+            envs.reset(options={"reset_mask": np.array([False, True, False])})
+
+        if isinstance(envs, SyncVectorEnv):
+            assert all(obs is None for obs in envs._env_obs)
+        else:
+            assert envs._state == AsyncState.DEFAULT
+
+        obs, _ = envs.reset(seed=123)
+        assert envs.observation_space.contains(obs)
+
+        # Once all sub-environments have been reset, partial resets work normally
+        partial_obs, _ = envs.reset(
+            seed=123, options={"reset_mask": np.array([False, True, False])}
+        )
+        assert envs.observation_space.contains(partial_obs)
+        assert np.array_equal(partial_obs[0], obs[0])
+        assert np.array_equal(partial_obs[2], obs[2])
+    finally:
+        envs.close()
