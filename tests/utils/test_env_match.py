@@ -5,6 +5,7 @@ import re
 import numpy as np
 import pytest
 
+import gymnasium as gym
 from gymnasium import spaces
 from gymnasium.utils.env_match import check_environments_match
 from gymnasium.wrappers import RenderCollection
@@ -203,3 +204,45 @@ def test_superset_message_names_missing_keys(make_env, num_steps, message):
         check_environments_match(
             env_a, env_b, num_steps=num_steps, info_comparison="superset"
         )
+
+
+class _OverrideRenderMode(gym.Wrapper):
+    """Wrapper that overrides ``render_mode`` without changing ``unwrapped.render_mode``."""
+
+    def __init__(self, env, render_mode, render_func):
+        super().__init__(env)
+        self._render_mode = render_mode
+        self._render_func = render_func
+
+    @property
+    def render_mode(self):
+        return self._render_mode
+
+    def render(self):
+        return self._render_func()
+
+
+@pytest.mark.parametrize("wrapper_render_mode", ["human", None])
+@pytest.mark.parametrize("wrap_side", ["a", "b", "both"])
+def test_skips_render_based_on_wrapper_render_mode(wrapper_render_mode, wrap_side):
+    """Render checks use the wrapped env's ``render_mode`` rather than ``unwrapped.render_mode``."""
+    render_calls = 0
+
+    def tracked_render():
+        nonlocal render_calls
+        render_calls += 1
+        return (
+            None
+            if wrapper_render_mode == "human"
+            else np.zeros((4, 4, 3), dtype=np.uint8)
+        )
+
+    env_a = _make_render_env(_rgb_render_func)
+    env_b = _make_render_env(_rgb_render_func)
+    if wrap_side in ("a", "both"):
+        env_a = _OverrideRenderMode(env_a, wrapper_render_mode, tracked_render)
+    if wrap_side in ("b", "both"):
+        env_b = _OverrideRenderMode(env_b, wrapper_render_mode, tracked_render)
+
+    check_environments_match(env_a, env_b, num_steps=2)
+    assert render_calls == 0

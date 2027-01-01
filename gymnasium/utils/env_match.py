@@ -37,8 +37,8 @@ def check_environments_match(
     """
     skip_render = (
         skip_render
-        or env_a.unwrapped.render_mode in [None, "human"]
-        or env_b.unwrapped.render_mode in [None, "human"]
+        or env_a.render_mode in [None, "human"]
+        or env_b.render_mode in [None, "human"]
     )
 
     assert info_comparison in [
